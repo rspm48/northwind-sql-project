@@ -1,10 +1,24 @@
-﻿/*
-  Tabla: staging.employee
-  Responsable: Persona 3
-  Origen: Misma forma que DimEmployee
-  Contenido propuesto:
-    EmployeeSK int NOT NULL, más todas las columnas de DimEmployee excepto EmployeeID
-  Nota: Es la tabla de paso del ETL: lleva la clave sustituta y no lleva la clave del origen.
-
-  TODO: reemplazar este comentario por el script real (dejando un comentario corto de propósito).
-*/
+﻿
+/*******************************************************************************
+  Tabla       : staging.employee
+  Descripción : Staging de empleados. Alimenta a dbo.DimEmployee.
+*******************************************************************************/
+CREATE TABLE [staging].[employee] (
+    [EmployeeSK]      INT           NOT NULL,
+    [LastName]        NVARCHAR (20) NOT NULL,
+    [FirstName]       NVARCHAR (10) NOT NULL,
+    [Title]           NVARCHAR (30) NULL,
+    [TitleOfCourtesy] NVARCHAR (25) NULL,
+    [BirthDate]       DATETIME      NULL,
+    [HireDate]        DATETIME      NULL,
+    [Address]         NVARCHAR (60) NULL,
+    [City]            NVARCHAR (15) NULL,
+    [Region]          NVARCHAR (15) NULL,
+    [PostalCode]      NVARCHAR (10) NULL,
+    [Country]         NVARCHAR (15) NULL,
+    [HomePhone]       NVARCHAR (24) NULL,
+    [Extension]       NVARCHAR (4)  NULL,
+    [ReportsTo]       INT           NULL,
+    [ManagerName]    NVARCHAR (31)  NULL
+);
+GO
