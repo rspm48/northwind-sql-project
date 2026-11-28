@@ -1,10 +1,17 @@
-﻿/*
-  Tabla: staging.customer
-  Responsable: Persona 2
-  Origen: Misma forma que DimCustomer
-  Contenido propuesto:
-    CustomerSK int NOT NULL, más todas las columnas de DimCustomer excepto CustomerID
-  Nota: Es la tabla de paso del ETL: lleva la clave sustituta y no lleva la clave del origen.
+﻿/* Tabla de paso del ETL para cambios de clientes (misma forma que DimCustomer, con la clave sustituta ya resuelta). */
 
-  TODO: reemplazar este comentario por el script real (dejando un comentario corto de propósito).
-*/
+CREATE TABLE [staging].[customer]
+(
+	[CustomerSK]   [int] NOT NULL,
+	[CompanyName]  [nvarchar](40) NOT NULL,
+	[ContactName]  [nvarchar](30) NULL,
+	[ContactTitle] [nvarchar](30) NULL,
+	[Address]      [nvarchar](60) NULL,
+	[City]         [nvarchar](15) NULL,
+	[Region]       [nvarchar](15) NULL,
+	[PostalCode]   [nvarchar](10) NULL,
+	[Country]      [nvarchar](15) NULL,
+	[Phone]        [nvarchar](24) NULL,
+	[Fax]           [nvarchar](24) NULL
+);
+GO
