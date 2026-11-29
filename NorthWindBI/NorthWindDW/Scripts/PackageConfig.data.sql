@@ -23,3 +23,13 @@ BEGIN
 	INSERT [dbo].[PackageConfig] ([TableName], [LastRowVersion]) VALUES ('Orders', 0)
 END
 GO
+IF NOT EXISTS(SELECT TOP(1) 1 FROM [dbo].[PackageConfig] WHERE [TableName] = 'Territories')
+BEGIN
+	INSERT [dbo].[PackageConfig] ([TableName], [LastRowVersion]) VALUES ('Territories', 0)
+END
+GO
+IF NOT EXISTS(SELECT TOP(1) 1 FROM [dbo].[PackageConfig] WHERE [TableName] = 'EmployeeTerritories')
+BEGIN
+	INSERT [dbo].[PackageConfig] ([TableName], [LastRowVersion]) VALUES ('EmployeeTerritories', 0)
+END
+GO
