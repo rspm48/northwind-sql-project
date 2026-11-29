@@ -1,25 +1,36 @@
-﻿/*
-  Tabla: dbo.DimEmployee (dimensión de empleados)
-  Responsable: Persona 3
-  Origen: NorthWindOLTP.dbo.Employees
-  Contenido propuesto:
-    EmployeeSK int IDENTITY(1,1) PK (clave sustituta)
-    EmployeeID int NOT NULL (clave del origen)
-    LastName nvarchar(20) NOT NULL
-    FirstName nvarchar(10) NOT NULL
-    Title nvarchar(30) NULL
-    TitleOfCourtesy nvarchar(25) NULL
-    BirthDate datetime NULL
-    HireDate datetime NULL
-    Address nvarchar(60) NULL
-    City nvarchar(15) NULL
-    Region nvarchar(15) NULL
-    PostalCode nvarchar(10) NULL
-    Country nvarchar(15) NULL
-    HomePhone nvarchar(24) NULL
-    Extension nvarchar(4) NULL
-    ReportsTo int NULL
-  Nota: GetEmployeeChangesByRowVersion también devuelve TerritoryDescription y RegionDescription (une Territories y Region). Como un empleado cubre varios territorios, eso genera una fila por empleado y territorio. Decidir en equipo si se incluyen (entonces la clave de negocio ya no es única) o se dejan fuera. Se omiten Photo, Notes y PhotoPath.
+﻿/*******************************************************************************
+  Tabla       : dbo.DimEmployee
+  Origen      : NorthWind.dbo.Employees (+ autorrelación ReportsTo)
+  Descripción : Dimensión de empleados. Contiene los datos descriptivos del
+                empleado para analizar las ventas por vendedor, cargo, ciudad,
+                país y jefe directo.
 
-  TODO: reemplazar este comentario por el script real (dejando un comentario corto de propósito).
+  ------------------------------------------------------------------------------
+  DESNORMALIZACIÓN APLICADA
+  ------------------------------------------------------------------------------
+  - ReportsTo y ManagerName (nombre del jefe directo) en la misma fila.
+  - Se excluyen columnas sin valor analítico: Photo, Notes, PhotoPath y
+    rowversion.
 */
+CREATE TABLE [dbo].[DimEmployee] (
+    [EmployeeSK]      INT            IDENTITY (1, 1) NOT NULL CONSTRAINT PK_DimEmployee PRIMARY KEY,  -- Llave sustituta del DW
+    [EmployeeID]      INT            NOT NULL,                  -- Llave de negocio (Employees.EmployeeID)
+    [LastName]        NVARCHAR (20)  NOT NULL,
+    [FirstName]       NVARCHAR (10)  NOT NULL,
+    [Title]           NVARCHAR (30)  NULL,                      -- Cargo
+    [TitleOfCourtesy] NVARCHAR (25)  NULL,                      -- Mr., Ms., Dr.
+    [BirthDate]       DATETIME       NULL,
+    [HireDate]        DATETIME       NULL,
+    [Address]         NVARCHAR (60)  NULL,
+    [City]            NVARCHAR (15)  NULL,
+    [Region]          NVARCHAR (15)  NULL,                      -- Región/estado del domicilio (no es la tabla Region)
+    [PostalCode]      NVARCHAR (10)  NULL,
+    [Country]         NVARCHAR (15)  NULL,
+    [HomePhone]       NVARCHAR (24)  NULL,
+    [Extension]       NVARCHAR (4)   NULL,
+    [ReportsTo]       INT            NULL,                      -- EmployeeID del jefe (antes ReportsTo)
+    [ManagerName]     NVARCHAR (31)  NULL                      -- Nombre del jefe (desnormalizado) 
+);
+GO
+
+

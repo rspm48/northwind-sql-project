@@ -88,9 +88,17 @@
     <Build Include="Schema\Programmability\Stored Procedures\DW_MergeFactOrders.sql" />
     <Build Include="Schema\Programmability\Stored Procedures\GetLastPackageRowVersion.sql" />
     <Build Include="Schema\Programmability\Stored Procedures\UpdateLastPackageRowVersion.sql" />
+    <Build Include="Schema\Tables\dbo\DimTerritories.sql" />
+    <Build Include="Schema\Tables\dbo\DimEmployeeTerritories.sql" />
+    <Build Include="Schema\Tables\staging\staging.territories.sql" />
+    <Build Include="Schema\Tables\staging\staging.employeeterritories.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\DW_MergeDimTerritories.sql" />
   </ItemGroup>
   <ItemGroup>
     <PostDeploy Include="Scripts\Script.PostDeployment.sql" />
     <None Include="Scripts\PackageConfig.data.sql" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Schema\Programmability\Stored Procedures\DW_MergeDimEmployeeTerritories.sql" />
   </ItemGroup>
 </Project>

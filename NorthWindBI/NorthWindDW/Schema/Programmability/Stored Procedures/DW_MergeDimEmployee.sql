@@ -1,10 +1,25 @@
-﻿/*
-  Procedimiento: dbo.DW_MergeDimEmployee
-  Responsable: Persona 3
-  Origen: staging.employee -> dbo.DimEmployee
-  Contenido propuesto:
-    UPDATE de DimEmployee desde staging.employee, unido por EmployeeSK.
-    Seguir el modelo de DW_MergeDimProduct.
+﻿/* Aplica a DimEmployee los cambios de los empleados que ya existían, tomados de staging.employee. */
+CREATE PROCEDURE [dbo].[DW_MergeDimEmployee]
+AS
+BEGIN
 
-  TODO: reemplazar este comentario por el script real (dejando un comentario corto de propósito).
-*/
+	UPDATE de
+	SET [FirstName]       = se.[FirstName]
+	   ,[LastName]        = se.[LastName]
+	   ,[Title]           = se.[Title]
+	   ,[TitleOfCourtesy] = se.[TitleOfCourtesy]
+	   ,[BirthDate]       = se.[BirthDate]
+	   ,[HireDate]        = se.[HireDate]
+	   ,[Address]         = se.[Address]
+	   ,[City]            = se.[City]
+	   ,[Region]          = se.[Region]
+	   ,[PostalCode]      = se.[PostalCode]
+	   ,[Country]         = se.[Country]
+	   ,[HomePhone]       = se.[HomePhone]
+	   ,[Extension]       = se.[Extension]
+	   ,[ReportsTo]       = se.[ReportsTo]
+	   ,[ManagerName]     = se.[ManagerName]
+	FROM [dbo].[DimEmployee]        de
+	INNER JOIN [staging].[employee] se ON (de.[EmployeeSK] = se.[EmployeeSK])
+END
+GO
