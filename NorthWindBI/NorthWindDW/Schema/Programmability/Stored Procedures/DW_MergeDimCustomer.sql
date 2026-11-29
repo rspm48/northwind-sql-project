@@ -1,10 +1,20 @@
-﻿/*
-  Procedimiento: dbo.DW_MergeDimCustomer
-  Responsable: Persona 2
-  Origen: staging.customer -> dbo.DimCustomer
-  Contenido propuesto:
-    UPDATE de DimCustomer desde staging.customer, unido por CustomerSK.
-    Seguir el modelo de DW_MergeDimProduct.
+﻿/* Aplica a DimCustomer los cambios de clientes que ya existian, tomados de staging.customer. */
+CREATE PROCEDURE [dbo].[DW_MergeDimCustomer]
+AS
+BEGIN
 
-  TODO: reemplazar este comentario por el script real (dejando un comentario corto de propósito).
-*/
+	UPDATE dc
+	SET [CompanyName]  = sc.[CompanyName]
+	   ,[ContactName]  = sc.[ContactName]
+	   ,[ContactTitle] = sc.[ContactTitle]
+	   ,[Address]      = sc.[Address]
+	   ,[City]         = sc.[City]
+	   ,[Region]       = sc.[Region]
+	   ,[PostalCode]   = sc.[PostalCode]
+	   ,[Country]      = sc.[Country]
+	   ,[Phone]        = sc.[Phone]
+	   ,[Fax]          = sc.[Fax]
+	FROM [dbo].[DimCustomer]         dc
+	INNER JOIN [staging].[customer] sc ON (dc.[CustomerSK] = sc.[CustomerSK])
+END
+GO
