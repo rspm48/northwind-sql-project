@@ -61,6 +61,8 @@
     <Folder Include="Schema" />
     <Folder Include="Scripts" />
     <Folder Include="Schema\Tables" />
+    <Folder Include="Schema\Programmability" />
+    <Folder Include="Schema\Programmability\Stored Procedures" />
   </ItemGroup>
   <ItemGroup>
     <Build Include="Schema\Tables\Categories.sql" />
@@ -76,6 +78,14 @@
     <Build Include="Schema\Tables\Shippers.sql" />
     <Build Include="Schema\Tables\Suppliers.sql" />
     <Build Include="Schema\Tables\Territories.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetCustomerChangesByRowVersion.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetDatabaseRowVersion.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetEmployeeChangesByRowVersion.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetEmployeeTerritoriesChangesByRowVersion.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetOrdersChangesByRowVersion.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetProductChangesByRowVersion.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetShipperChangesByRowVersion.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\GetTerritoriesChangesByRowVersion.sql" />
     <None Include="Scripts\NorthWind_Schema.sql" />
   </ItemGroup>
 </Project>
