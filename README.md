@@ -1,4 +1,4 @@
-# NorthWind: SQL Server Project (OLTP)
+# NorthWind: SQL Server Project (OLTP y almacén de datos)
 
 Proyecto de base de datos de la tarea **"Diseño e implemento un modelo de base de datos"**.
 Se eligió la base **NorthWind** y se implementó en un **SQL Server Project** de Visual Studio, **solo con el esquema de tablas (sin datos)**.
@@ -11,7 +11,8 @@ Se eligió la base **NorthWind** y se implementó en un **SQL Server Project** d
 4. [Cómo se construyó el proyecto](#cómo-se-construyó-el-proyecto)
 5. [Cómo trabajó el equipo](#cómo-trabajó-el-equipo)
 6. [Cómo abrir y compilar el proyecto](#cómo-abrir-y-compilar-el-proyecto)
-7. [Integrantes](#integrantes)
+7. [Parte 2: almacén de datos](#parte-2-almacén-de-datos)
+8. [Integrantes](#integrantes)
 
 ---
 
@@ -250,11 +251,160 @@ git push origin tablas-clientes
 
 No hace falta tener la base de datos instalada para compilar el proyecto.
 
+## Parte 2: almacén de datos
+
+Segunda tarea del módulo: **diseñar e implementar el almacén de datos (`NorthWindDW`) mediante scripts SQL**. El almacén guarda la información histórica de la empresa con un modelo multidimensional: se desnormaliza el modelo entidad-relación de NorthWind (parte 1) en **una tabla de hechos** y **dimensiones**.
+
+El proyecto se llama `NorthWindDW` y está dentro de la solución `NorthWindBI`, en la carpeta `Databases > DataWarehouse`. Sigue la estructura de `BikeStoresDW` que mostró el profesor.
+
+### Modelo dimensional (esquema en estrella)
+
+```mermaid
+erDiagram
+    DimDate ||--o{ FactOrders : "fecha de pedido, requerida y de envio"
+    DimCustomer ||--o{ FactOrders : "cliente"
+    DimEmployee ||--o{ FactOrders : "empleado"
+    DimShipper ||--o{ FactOrders : "transportista"
+    DimProduct ||--o{ FactOrders : "producto"
+    DimEmployee ||--o{ DimEmployeeTerritories : "cubre"
+    DimTerritories ||--o{ DimEmployeeTerritories : "asignado a"
+
+    FactOrders {
+        int OrderID PK
+        int ProductID PK
+        int OrderDateKey FK
+        int RequiredDateKey FK
+        int ShippedDateKey FK
+        int CustomerSK FK
+        int EmployeeSK FK
+        int ShipperSK FK
+        int ProductSK FK
+        smallint Quantity
+        decimal UnitPrice
+        decimal Discount
+        decimal GrossAmount
+        decimal DiscountAmount
+        decimal NetAmount
+    }
+    DimDate {
+        int DateKey PK
+        date FullDate
+        smallint CalendarYear
+        tinyint CalendarQuarter
+        tinyint MonthNumberOfYear
+        nvarchar MonthName
+        nvarchar DayNameOfWeek
+    }
+    DimCustomer {
+        int CustomerSK PK
+        nchar CustomerID
+        nvarchar CompanyName
+        nvarchar ContactName
+        nvarchar City
+        nvarchar Country
+    }
+    DimEmployee {
+        int EmployeeSK PK
+        int EmployeeID
+        nvarchar LastName
+        nvarchar FirstName
+        nvarchar Title
+        datetime HireDate
+        nvarchar City
+        nvarchar Country
+    }
+    DimEmployeeTerritories {
+        int EmployeeSK PK, FK
+        int TerritorySK PK, FK
+    }
+    DimTerritories {
+        int TerritorySK PK
+        nvarchar TerritoryID
+        nvarchar TerritoryDescription
+        nvarchar RegionDescription
+    }
+    DimShipper {
+        int ShipperSK PK
+        int ShipperID
+        nvarchar CompanyName
+        nvarchar Phone
+    }
+    DimProduct {
+        int ProductSK PK
+        int ProductID
+        nvarchar ProductName
+        nvarchar SupplierName
+        nvarchar CategoryName
+        decimal ListPrice
+        bit Discontinued
+    }
+```
+
+Por legibilidad el diagrama muestra solo los campos principales; las columnas completas están en `NorthWindDW/Schema/Tables/dbo`. `DimEmployeeTerritories` es una **tabla puente** que resuelve la relación de muchos a muchos entre empleados y territorios, y no se conecta directamente a `FactOrders`.
+
+### Cómo se diseñó
+
+| Elemento | Decisión |
+|---|---|
+| Granularidad | Una fila de `FactOrders` por **línea de pedido**: clave `(OrderID, ProductID)`. |
+| Claves | Cada dimensión tiene una **clave sustituta** `XxxSK` (autonumérica, es la clave primaria) y conserva la clave del origen `XxxID`. |
+| Fechas | `DimDate` usa `DateKey` con formato AAAAMMDD. El valor `0` se reserva para fecha desconocida o pedido aún no enviado. La tabla de hechos usa tres fechas: pedido, requerida y envío. |
+| Medidas | `Quantity`, `UnitPrice`, `Discount`, `GrossAmount` (cantidad por precio), `DiscountAmount` y `NetAmount` (bruto menos descuento). |
+| Territorios | Se modelan aparte (`DimTerritories`, que ya trae la región) y se enlazan con los empleados mediante la tabla puente `DimEmployeeTerritories`, que usa las claves sustitutas. |
+| Dimensión de productos | `DimProduct` incluye la categoría y el proveedor ya desnormalizados (desnormaliza `Products`, `Categories` y `Suppliers`). |
+
+**Decisiones del equipo sobre qué dejar fuera:**
+
+- **Territorios y regiones fuera de `DimEmployee`:** un empleado cubre varios territorios, así que `EmployeeID` dejaría de ser único y las ventas se duplicarían en la tabla de hechos. Por eso los territorios se modelaron aparte: `DimTerritories` y la tabla puente `DimEmployeeTerritories`. `FactOrders` solo apunta a `EmployeeSK`, que sigue siendo único.
+- **Demografía de clientes en `DimCustomer`:** la relación entre `Customers` y `CustomerDemographics` es de muchos a muchos, y el procedimiento del curso la une de forma que repite filas.
+- **`Freight` en los hechos:** es un dato del pedido completo. Al repetirse en cada línea se sumaría varias veces.
+
+### Estructura del proyecto `NorthWindDW`
+
+```
+NorthWindBI
+ └─ NorthWindDW
+     ├─ NorthWindDW.sqlproj
+     ├─ Schema
+     │   ├─ Security/schemas
+     │   │   └─ staging.sql                 Esquema de tablas de paso del ETL
+     │   ├─ Tables/dbo
+     │   │   ├─ DimDate.sql  DimCustomer.sql  DimEmployee.sql
+     │   │   ├─ DimTerritories.sql  DimEmployeeTerritories.sql
+     │   │   ├─ DimProduct.sql  DimShipper.sql
+     │   │   ├─ FactOrders.sql              Tabla de hechos
+     │   │   └─ PackageConfig.sql           Control de cargas incrementales
+     │   ├─ Tables/staging                  Una tabla de paso por dimensión y para los hechos
+     │   └─ Programmability/Stored Procedures
+     │       ├─ DW_Merge...                 Un procedimiento por dimensión y para los hechos
+     │       └─ GetLastPackageRowVersion / UpdateLastPackageRowVersion
+     └─ Scripts
+         ├─ Script.PostDeployment.sql
+         └─ PackageConfig.data.sql
+```
+
+- **Tablas `staging`:** son tablas de paso. El ETL deja ahí las filas modificadas y los procedimientos `DW_Merge...` las aplican a las dimensiones y a los hechos.
+- **`PackageConfig`:** guarda hasta qué versión de fila (`rowversion`) se cargó cada tabla de origen, para cargar solo los cambios nuevos.
+
+### Reparto del trabajo (parte 2)
+
+| Persona | Objetos |
+|---|---|
+| 1 (Enrique Arce Alejandro) | `DimDate`, `DimShipper` (con su tabla `staging` y su `DW_Merge`) |
+| 2 (Telassim Ginnola Gomez Jimenez) | `DimCustomer` (con su tabla `staging` y su `DW_Merge`) |
+| 3 (Edgar Polanco Ochoa) | `DimEmployee`, `DimTerritories` y `DimEmployeeTerritories` (con sus tablas `staging` y sus `DW_Merge`) |
+| 4 (Rosario Scarlett Prado Mendoza) | Proyecto base, `DimProduct` (con su `staging` y su `DW_Merge`) y `FactOrders` (con su `staging` y su `DW_Merge`) |
+
+Se mantuvo el flujo de la parte 1: una rama por integrante, Pull Request hacia `main` y revisión cruzada antes de unir (nadie une su propio Pull Request). Antes de trabajar, cada uno hace `git pull origin main`.
+
+Cómo abrir y compilar: abrir `NorthWindBI/NorthWindBI.slnx` en Visual Studio y compilar con **Ctrl+Shift+B**. Los dos proyectos (`NorthWindOLTP` y `NorthWindDW`) compilan sin errores.
+
+
 ## Integrantes
 
 | Integrante | Nombre | Usuario de GitHub | Tablas a cargo |
 |---|---|---|---|
 | Integrante 1 | `Enrique Arce Alejandro` | `ingenriquearce` | Orders, OrderDetails, Shippers |
 | Integrante 2 | `Telassim Ginnola Gomez Jimenez` | `Ginnola` | Customers, CustomerCustomerDemo, CustomerDemographics |
-| Integrante 3 | `Edgar Polanco Ochoa` | `edgarpolanco17 ` | Employees, EmployeeTerritories, Territories, Region |
+| Integrante 3 | `Edgar Polanco Ochoa` | `edgarpolanco17` | Employees, EmployeeTerritories, Territories, Region |
 | Integrante 4 | `Rosario Scarlett Prado Mendoza` | `rspm48` | Products, Categories, Suppliers |

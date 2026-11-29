@@ -5,7 +5,7 @@
   Origen: NorthWindOLTP.dbo.Products, Categories y Suppliers
           (mismas columnas que devuelve GetProductChangesByRowVersion).
   Claves: ProductSK es la clave sustituta (autonumérica) y ProductID es la clave del origen.
-  Responsable: Persona 4.
+  Responsable: Rosario Scarlett Prado Mendoza
 */
 CREATE TABLE [dbo].[DimProduct]
 (

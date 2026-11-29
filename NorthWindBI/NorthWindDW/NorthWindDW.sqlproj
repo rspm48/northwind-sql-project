@@ -99,6 +99,6 @@
     <None Include="Scripts\PackageConfig.data.sql" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Schema\Programmability\Stored Procedures\DW_MergeDimEmployeeTerritories.sql" />
+    <Build Include="Schema\Programmability\Stored Procedures\DW_MergeDimEmployeeTerritories.sql" />
   </ItemGroup>
 </Project>
