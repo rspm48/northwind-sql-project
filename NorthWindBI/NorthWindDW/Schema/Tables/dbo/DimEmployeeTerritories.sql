@@ -1,5 +1,5 @@
 ﻿/*******************************************************************************
-  Tabla       : dbo.DimEmployeeTerritory
+  Tabla       : dbo.DimEmployeeTerritories
   Origen      : NorthWind.dbo.EmployeeTerritories
   Descripción : Tabla puente que resuelve la relación MUCHOS A MUCHOS entre
                 empleados y territorios. No se puede desnormalizar dentro de
@@ -16,8 +16,8 @@
   ------------------------------------------------------------------------------
   RELACIONES
   ------------------------------------------------------------------------------
-  - EmployeeID  -> DimEmployee.EmployeeSK
-  - TerritoryID -> DimTerritories.TerritorySK
+  - EmployeeSK  -> DimEmployee.EmployeeSK
+  - TerritorySK -> DimTerritories.TerritorySK
 *******************************************************************************/
 CREATE TABLE [dbo].[DimEmployeeTerritories] (
     [EmployeeSK]  INT NOT NULL,   -- Empleado (FK a DimEmployee)
