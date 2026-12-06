@@ -4,7 +4,6 @@
 CREATE PROCEDURE [dbo].[DW_MergeDimEmployeeTerritories]
 AS
 BEGIN
-
 	-- Asignaciones nuevas
 	INSERT INTO [dbo].[DimEmployeeTerritories] ([EmployeeSK], [TerritorySK])
 	SELECT DISTINCT s.[EmployeeSK], s.[TerritorySK]
