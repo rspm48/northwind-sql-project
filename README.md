@@ -1,4 +1,4 @@
-# NorthWind: SQL Server Project (OLTP y almacén de datos)
+# NorthWind: SQL Server Project (OLTP, almacén de datos y ETL)
 
 Proyecto de base de datos de la tarea **"Diseño e implemento un modelo de base de datos"**.
 Se eligió la base **NorthWind** y se implementó en un **SQL Server Project** de Visual Studio, **solo con el esquema de tablas (sin datos)**.
@@ -12,7 +12,8 @@ Se eligió la base **NorthWind** y se implementó en un **SQL Server Project** d
 5. [Cómo trabajó el equipo](#cómo-trabajó-el-equipo)
 6. [Cómo abrir y compilar el proyecto](#cómo-abrir-y-compilar-el-proyecto)
 7. [Parte 2: almacén de datos](#parte-2-almacén-de-datos)
-8. [Integrantes](#integrantes)
+8. [Parte 3: ETL del almacén de datos](#parte-3-etl-del-almacén-de-datos)
+9. [Integrantes](#integrantes)
 
 ---
 
@@ -398,6 +399,104 @@ NorthWindBI
 Se mantuvo el flujo de la parte 1: una rama por integrante, Pull Request hacia `main` y revisión cruzada antes de unir (nadie une su propio Pull Request). Antes de trabajar, cada uno hace `git pull origin main`.
 
 Cómo abrir y compilar: abrir `NorthWindBI/NorthWindBI.slnx` en Visual Studio y compilar con **Ctrl+Shift+B**. Los dos proyectos (`NorthWindOLTP` y `NorthWindDW`) compilan sin errores.
+
+
+## Parte 3: ETL del almacén de datos
+
+Tercera tarea del módulo: **implementar el flujo ETL** que llena las tablas del almacén de datos (`NorthWindDW`) a partir de la base operativa (`NorthWind`), de forma periódica. Se hizo con **SQL Server Integration Services (SSIS)**, en el proyecto `NorthWindETL` de la solución `NorthWindBI`, con la misma estructura que `BikeStoresETL` del profesor.
+
+### Visión general
+
+```mermaid
+flowchart LR
+    A[("NorthWind<br/>base operativa")] -->|"procedimientos<br/>Get...ChangesByRowVersion"| B["Paquetes SSIS<br/>NorthWindETL"]
+    B -->|"filas nuevas"| C[("NorthWindDW<br/>dimensiones y hechos")]
+    B -->|"filas modificadas"| D["Tablas staging"]
+    D -->|"procedimientos<br/>DW_Merge..."| C
+    B -.->|"controla la última<br/>versión cargada"| E["PackageConfig"]
+```
+
+### Carga incremental con `rowversion`
+
+Las tablas de origen tienen una columna `rowversion` que cambia cada vez que se inserta o modifica una fila. El ETL aprovecha eso para cargar **solo lo que cambió** desde la última ejecución:
+
+1. Se lee la versión actual de la base (`GetDatabaseRowVersion`) y la última versión cargada (`GetLastPackageRowVersion`, guardada en `PackageConfig`).
+2. El procedimiento de origen devuelve solo las filas con versión entre esos dos valores.
+3. Las filas que no existen en el almacén se insertan; las que ya existen pasan por una tabla `staging` y un procedimiento `DW_Merge...` las actualiza.
+4. Al terminar, se guarda la nueva versión (`UpdateLastPackageRowVersion`).
+
+### Flujo de cada paquete
+
+```mermaid
+flowchart TD
+    T1["1. Get Database RowVersion<br/>EXECUTE dbo.GetDatabaseRowVersion"] --> T2["2. Get Last RowVersion<br/>EXECUTE dbo.GetLastPackageRowVersion"]
+    T2 --> T3["3. Initialize Staging<br/>TRUNCATE TABLE staging.xxx"]
+    T3 --> T4["4. Data Flow<br/>origen + Lookup contra la dimensión"]
+    T4 -->|"sin coincidencia"| N["INSERT en la dimensión o en FactOrders"]
+    T4 -->|"con coincidencia"| S["INSERT en staging.xxx"]
+    N --> T5["5. Sync Data<br/>EXECUTE dbo.DW_MergeXxx"]
+    S --> T5
+    T5 --> T6["6. Update LastRowVersion<br/>EXECUTE dbo.UpdateLastPackageRowVersion"]
+```
+
+El paquete de hechos (`FactOrders`) agrega cuatro Lookup que traducen las claves de negocio de cliente, empleado, transportista y producto a las claves sustitutas (`CustomerSK`, `EmployeeSK`, `ShipperSK`, `ProductSK`), y un último Lookup contra `FactOrders` por `(OrderID, ProductID)` para decidir entre insertar o actualizar. Las fechas llegan ya convertidas a `DateKey` (AAAAMMDD, `0` si no hay fecha).
+
+### Paquetes
+
+| Paquete | Tabla de `PackageConfig` | Procedimiento de origen | Responsable |
+|---|---|---|---|
+| `DimShipper.dtsx` | `Shipper` | `GetShipperChangesByRowVersion` | Enrique Arce Alejandro |
+| `DimCustomer.dtsx` | `Customer` | `GetCustomerChangesByRowVersion` | Telassim Ginnola Gomez Jimenez |
+| `DimTerritories.dtsx` | `Territories` | `GetTerritoriesChangesByRowVersion` | Telassim Ginnola Gomez Jimenez |
+| `DimEmployee.dtsx` | `Employee` | `GetEmployeeChangesByRowVersion` | Edgar Polanco Ochoa |
+| `DimEmployeeTerritories.dtsx` | `EmployeeTerritories` | `GetEmployeeTerritoriesChangesByRowVersion` | Edgar Polanco Ochoa |
+| `DimProduct.dtsx` | `Product` | `GetProductChangesByRowVersion` | Rosario Scarlett Prado Mendoza |
+| `FactOrders.dtsx` | `Orders` | `GetOrdersChangesByRowVersion` | Rosario Scarlett Prado Mendoza |
+
+Los procedimientos de origen están en `NorthWindOLTP/Schema/Programmability/Stored Procedures`. Se reescribieron respecto a los del curso para que devuelvan exactamente las columnas de nuestras dimensiones (sin territorios en empleados ni demografía en clientes).
+
+**Orden de ejecución:** primero las dimensiones (`DimShipper`, `DimCustomer`, `DimEmployee`, `DimProduct` y `DimTerritories`), luego `DimEmployeeTerritories` (necesita empleados y territorios ya cargados) y al final `FactOrders` (necesita todas las dimensiones).
+
+### Estructura en el repositorio
+
+```
+NorthWindBI
+ ├─ NorthWindETL
+ │   ├─ NorthWindETL.dtproj
+ │   └─ Un .dtsx por cada paquete de la tabla anterior
+ ├─ NorthWindOLTP
+ │   └─ Schema/Programmability/Stored Procedures   Procedimientos de origen del ETL
+ └─ NorthWindDW
+     └─ Scripts                                    PackageConfig.data.sql y DimDate.data.sql
+Files
+ └─ SQL_Scripts/1_OLTP/NorthWind_ETL_Procedures.sql   Los mismos procedimientos, para ejecutar en SSMS
+```
+
+### Cómo ejecutar el ETL
+
+**Requisitos:** SQL Server, SQL Server Management Studio y Visual Studio con las extensiones de *SQL Server Data Tools* e *Integration Services Projects*.
+
+1. **Restaurar** el respaldo de `NorthWind` en el servidor local.
+2. **Cargar los procedimientos de origen:** en SSMS, abrir `Files/SQL_Scripts/1_OLTP/NorthWind_ETL_Procedures.sql` y ejecutarlo.
+3. **Crear el almacén:** en Visual Studio, clic derecho en el proyecto `NorthWindDW` > *Publicar*, con el nombre de base de datos `NorthWindDW`. Esto crea las tablas y carga `PackageConfig` (7 filas) y `DimDate` (1828 filas).
+4. **Abrir** `NorthWindBI/NorthWindBI.slnx`. Las conexiones de los paquetes usan el servidor local (`localhost`); si se usa una instancia con nombre, hay que cambiar el servidor en el administrador de conexiones de cada paquete.
+5. **Ejecutar los paquetes** en el orden indicado (clic derecho sobre el paquete > *Ejecutar paquete*).
+
+### Cómo comprobar la carga
+
+```sql
+SELECT 'Customer' AS tabla, (SELECT COUNT(*) FROM NorthWind.dbo.Customers) AS origen, (SELECT COUNT(*) FROM NorthWindDW.dbo.DimCustomer) AS dw
+UNION ALL SELECT 'Product', (SELECT COUNT(*) FROM NorthWind.dbo.Products), (SELECT COUNT(*) FROM NorthWindDW.dbo.DimProduct)
+UNION ALL SELECT 'OrderDetails', (SELECT COUNT(*) FROM NorthWind.dbo.OrderDetails), (SELECT COUNT(*) FROM NorthWindDW.dbo.FactOrders);
+```
+
+En cada fila, `origen` y `dw` deben coincidir. Una segunda ejecución de los paquetes no debe cargar filas nuevas, y si se modifica un dato en el origen, la siguiente ejecución lo actualiza en el almacén.
+
+### Decisiones y limitaciones
+
+- **Asignaciones empleado-territorio:** el procedimiento devuelve todas las asignaciones de cada empleado que tenga alguna fila nueva o modificada. Una asignación borrada en el origen no cambia ninguna versión de fila, así que no se detecta sola.
+- **Fechas:** `DimDate` cubre de 1996 a 2000, el rango de los pedidos de NorthWind. Una fecha fuera de ese rango fallaría por la clave foránea de `FactOrders`.
+- **Trabajo en equipo:** se mantuvo el flujo de las partes anteriores: una rama por integrante, Pull Request hacia `main` y revisión cruzada antes de unir (nadie une su propio Pull Request).
 
 
 ## Integrantes
