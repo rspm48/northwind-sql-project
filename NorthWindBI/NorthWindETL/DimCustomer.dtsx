@@ -25,7 +25,11 @@
         <DTS:ConnectionManager
           DTS:ConnectRetryCount="1"
           DTS:ConnectRetryInterval="5"
+<<<<<<< HEAD
           DTS:ConnectionString="Data Source=desktop-6dhimdg;Initial Catalog=NorthWindDW;Provider=MSOLEDBSQL.1;Integrated Security=SSPI;Auto Translate=False;Application Name=SSIS-DimCustomer-{AE5C36A2-028A-4791-8D08-125F153B5293}DESKTOP-5HFCJM3;" />
+=======
+          DTS:ConnectionString="Data Source=localhost;Initial Catalog=NorthWindDW;Provider=MSOLEDBSQL.1;Integrated Security=SSPI;Auto Translate=False;Application Name=SSIS-DimCustomer-{AE5C36A2-028A-4791-8D08-125F153B5293}DESKTOP-5HFCJM3;" />
+>>>>>>> origin/main
       </DTS:ObjectData>
     </DTS:ConnectionManager>
     <DTS:ConnectionManager
@@ -37,7 +41,11 @@
         <DTS:ConnectionManager
           DTS:ConnectRetryCount="1"
           DTS:ConnectRetryInterval="5"
+<<<<<<< HEAD
           DTS:ConnectionString="Data Source=desktop-6dhimdg;Initial Catalog=NorthWind;Provider=MSOLEDBSQL.1;Integrated Security=SSPI;Auto Translate=False;Application Name=SSIS-DimCustomer-{FF0B90CD-71D2-47AE-B18D-8E44A474E1E2}DESKTOP-5HFCJM3;" />
+=======
+          DTS:ConnectionString="Data Source=localhost;Initial Catalog=NorthWind;Provider=MSOLEDBSQL.1;Integrated Security=SSPI;Auto Translate=False;Application Name=SSIS-DimCustomer-{FF0B90CD-71D2-47AE-B18D-8E44A474E1E2}DESKTOP-5HFCJM3;" />
+>>>>>>> origin/main
       </DTS:ObjectData>
     </DTS:ConnectionManager>
   </DTS:ConnectionManagers>

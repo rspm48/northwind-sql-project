@@ -1,4 +1,4 @@
-# NorthWind: SQL Server Project (OLTP y almacén de datos)
+# NorthWind: SQL Server Project (OLTP, almacén de datos, ETL y modelo tabular)
 
 Proyecto de base de datos de la tarea **"Diseño e implemento un modelo de base de datos"**.
 Se eligió la base **NorthWind** y se implementó en un **SQL Server Project** de Visual Studio, **solo con el esquema de tablas (sin datos)**.
@@ -12,7 +12,9 @@ Se eligió la base **NorthWind** y se implementó en un **SQL Server Project** d
 5. [Cómo trabajó el equipo](#cómo-trabajó-el-equipo)
 6. [Cómo abrir y compilar el proyecto](#cómo-abrir-y-compilar-el-proyecto)
 7. [Parte 2: almacén de datos](#parte-2-almacén-de-datos)
-8. [Integrantes](#integrantes)
+8. [Parte 3: ETL del almacén de datos](#parte-3-etl-del-almacén-de-datos)
+9. [Parte 4: modelo tabular de Analysis Services](#parte-4-modelo-tabular-de-analysis-services)
+10. [Integrantes](#integrantes)
 
 ---
 
@@ -398,6 +400,224 @@ NorthWindBI
 Se mantuvo el flujo de la parte 1: una rama por integrante, Pull Request hacia `main` y revisión cruzada antes de unir (nadie une su propio Pull Request). Antes de trabajar, cada uno hace `git pull origin main`.
 
 Cómo abrir y compilar: abrir `NorthWindBI/NorthWindBI.slnx` en Visual Studio y compilar con **Ctrl+Shift+B**. Los dos proyectos (`NorthWindOLTP` y `NorthWindDW`) compilan sin errores.
+
+
+## Parte 3: ETL del almacén de datos
+
+Tercera tarea del módulo: **implementar el flujo ETL** que llena las tablas del almacén de datos (`NorthWindDW`) a partir de la base operativa (`NorthWind`), de forma periódica. Se hizo con **SQL Server Integration Services (SSIS)**, en el proyecto `NorthWindETL` de la solución `NorthWindBI`, con la misma estructura que `BikeStoresETL` del profesor.
+
+### Visión general
+
+```mermaid
+flowchart LR
+    A[("NorthWind<br/>base operativa")] -->|"procedimientos<br/>Get...ChangesByRowVersion"| B["Paquetes SSIS<br/>NorthWindETL"]
+    B -->|"filas nuevas"| C[("NorthWindDW<br/>dimensiones y hechos")]
+    B -->|"filas modificadas"| D["Tablas staging"]
+    D -->|"procedimientos<br/>DW_Merge..."| C
+    B -.->|"controla la última<br/>versión cargada"| E["PackageConfig"]
+```
+
+### Carga incremental con `rowversion`
+
+Las tablas de origen tienen una columna `rowversion` que cambia cada vez que se inserta o modifica una fila. El ETL aprovecha eso para cargar **solo lo que cambió** desde la última ejecución:
+
+1. Se lee la versión actual de la base (`GetDatabaseRowVersion`) y la última versión cargada (`GetLastPackageRowVersion`, guardada en `PackageConfig`).
+2. El procedimiento de origen devuelve solo las filas con versión entre esos dos valores.
+3. Las filas que no existen en el almacén se insertan; las que ya existen pasan por una tabla `staging` y un procedimiento `DW_Merge...` las actualiza.
+4. Al terminar, se guarda la nueva versión (`UpdateLastPackageRowVersion`).
+
+### Flujo de cada paquete
+
+```mermaid
+flowchart TD
+    T1["1. Get Database RowVersion<br/>EXECUTE dbo.GetDatabaseRowVersion"] --> T2["2. Get Last RowVersion<br/>EXECUTE dbo.GetLastPackageRowVersion"]
+    T2 --> T3["3. Initialize Staging<br/>TRUNCATE TABLE staging.xxx"]
+    T3 --> T4["4. Data Flow<br/>origen + Lookup contra la dimensión"]
+    T4 -->|"sin coincidencia"| N["INSERT en la dimensión o en FactOrders"]
+    T4 -->|"con coincidencia"| S["INSERT en staging.xxx"]
+    N --> T5["5. Sync Data<br/>EXECUTE dbo.DW_MergeXxx"]
+    S --> T5
+    T5 --> T6["6. Update LastRowVersion<br/>EXECUTE dbo.UpdateLastPackageRowVersion"]
+```
+
+El paquete de hechos (`FactOrders`) agrega cuatro Lookup que traducen las claves de negocio de cliente, empleado, transportista y producto a las claves sustitutas (`CustomerSK`, `EmployeeSK`, `ShipperSK`, `ProductSK`), y un último Lookup contra `FactOrders` por `(OrderID, ProductID)` para decidir entre insertar o actualizar. Las fechas llegan ya convertidas a `DateKey` (AAAAMMDD, `0` si no hay fecha).
+
+### Paquetes
+
+| Paquete | Tabla de `PackageConfig` | Procedimiento de origen | Responsable |
+|---|---|---|---|
+| `DimShipper.dtsx` | `Shipper` | `GetShipperChangesByRowVersion` | Enrique Arce Alejandro |
+| `DimCustomer.dtsx` | `Customer` | `GetCustomerChangesByRowVersion` | Telassim Ginnola Gomez Jimenez |
+| `DimTerritories.dtsx` | `Territories` | `GetTerritoriesChangesByRowVersion` | Telassim Ginnola Gomez Jimenez |
+| `DimEmployee.dtsx` | `Employee` | `GetEmployeeChangesByRowVersion` | Edgar Polanco Ochoa |
+| `DimEmployeeTerritories.dtsx` | `EmployeeTerritories` | `GetEmployeeTerritoriesChangesByRowVersion` | Edgar Polanco Ochoa |
+| `DimProduct.dtsx` | `Product` | `GetProductChangesByRowVersion` | Rosario Scarlett Prado Mendoza |
+| `FactOrders.dtsx` | `Orders` | `GetOrdersChangesByRowVersion` | Rosario Scarlett Prado Mendoza |
+
+Los procedimientos de origen están en `NorthWindOLTP/Schema/Programmability/Stored Procedures`. Se reescribieron respecto a los del curso para que devuelvan exactamente las columnas de nuestras dimensiones (sin territorios en empleados ni demografía en clientes).
+
+**Orden de ejecución:** primero las dimensiones (`DimShipper`, `DimCustomer`, `DimEmployee`, `DimProduct` y `DimTerritories`), luego `DimEmployeeTerritories` (necesita empleados y territorios ya cargados) y al final `FactOrders` (necesita todas las dimensiones).
+
+### Estructura en el repositorio
+
+```
+NorthWindBI
+ ├─ NorthWindETL
+ │   ├─ NorthWindETL.dtproj
+ │   └─ Un .dtsx por cada paquete de la tabla anterior
+ ├─ NorthWindOLTP
+ │   └─ Schema/Programmability/Stored Procedures   Procedimientos de origen del ETL
+ └─ NorthWindDW
+     └─ Scripts                                    PackageConfig.data.sql y DimDate.data.sql
+Files
+ └─ SQL_Scripts/1_OLTP/NorthWind_ETL_Procedures.sql   Los mismos procedimientos, para ejecutar en SSMS
+```
+
+### Cómo ejecutar el ETL
+
+**Requisitos:** SQL Server, SQL Server Management Studio y Visual Studio con las extensiones de *SQL Server Data Tools* e *Integration Services Projects*.
+
+1. **Restaurar** el respaldo de `NorthWind` en el servidor local.
+2. **Cargar los procedimientos de origen:** en SSMS, abrir `Files/SQL_Scripts/1_OLTP/NorthWind_ETL_Procedures.sql` y ejecutarlo.
+3. **Crear el almacén:** en Visual Studio, clic derecho en el proyecto `NorthWindDW` > *Publicar*, con el nombre de base de datos `NorthWindDW`. Esto crea las tablas y carga `PackageConfig` (7 filas) y `DimDate` (1828 filas).
+4. **Abrir** `NorthWindBI/NorthWindBI.slnx`. Las conexiones de los paquetes usan el servidor local (`localhost`); si se usa una instancia con nombre, hay que cambiar el servidor en el administrador de conexiones de cada paquete.
+5. **Ejecutar los paquetes** en el orden indicado (clic derecho sobre el paquete > *Ejecutar paquete*).
+
+### Cómo comprobar la carga
+
+```sql
+SELECT 'Customer' AS tabla, (SELECT COUNT(*) FROM NorthWind.dbo.Customers) AS origen, (SELECT COUNT(*) FROM NorthWindDW.dbo.DimCustomer) AS dw
+UNION ALL SELECT 'Product', (SELECT COUNT(*) FROM NorthWind.dbo.Products), (SELECT COUNT(*) FROM NorthWindDW.dbo.DimProduct)
+UNION ALL SELECT 'OrderDetails', (SELECT COUNT(*) FROM NorthWind.dbo.OrderDetails), (SELECT COUNT(*) FROM NorthWindDW.dbo.FactOrders);
+```
+
+En cada fila, `origen` y `dw` deben coincidir. Una segunda ejecución de los paquetes no debe cargar filas nuevas, y si se modifica un dato en el origen, la siguiente ejecución lo actualiza en el almacén.
+
+### Decisiones y limitaciones
+
+- **Asignaciones empleado-territorio:** el procedimiento devuelve todas las asignaciones de cada empleado que tenga alguna fila nueva o modificada. Una asignación borrada en el origen no cambia ninguna versión de fila, así que no se detecta sola.
+- **Fechas:** `DimDate` cubre de 1996 a 2000, el rango de los pedidos de NorthWind. Una fecha fuera de ese rango fallaría por la clave foránea de `FactOrders`.
+- **Trabajo en equipo:** se mantuvo el flujo de las partes anteriores: una rama por integrante, Pull Request hacia `main` y revisión cruzada antes de unir (nadie une su propio Pull Request).
+
+
+## Parte 4: modelo tabular de Analysis Services
+
+Cuarta tarea del módulo: **diseñar e implementar un proyecto de Analysis Services (modelo tabular)** usando como base el almacén de datos `NorthWindDW` de las partes anteriores. Un modelo tabular se ejecuta en memoria con el motor VertiPaq y permite consultar los datos con rapidez desde aplicaciones cliente como Power BI y Excel.
+
+El proyecto se llama `NorthWindOLAP`, está dentro de la solución `NorthWindBI` (carpeta `OLAP`) y sigue la estructura del `BikeStoresOLAP` que mostró el profesor.
+
+### Arquitectura
+
+```mermaid
+flowchart LR
+    A[("NorthWind<br/>base operativa")] -->|"ETL con SSIS<br/>(parte 3)"| B[("NorthWindDW<br/>almacén de datos")]
+    B -->|"importación"| C["Modelo tabular<br/>NorthWindOLAP<br/>Analysis Services"]
+    C --> D["Power BI<br/>informe gerencial"]
+    C --> E["Excel<br/>tablas dinámicas"]
+```
+
+### Tablas del modelo
+
+El modelo importa del almacén la tabla de hechos y las dimensiones del esquema en estrella:
+
+| Tabla del modelo | Rol | Origen en `NorthWindDW` |
+|---|---|---|
+| `FactOrders` | Tabla de hechos: una fila por línea de pedido | `dbo.FactOrders` |
+| `DimDate` | Fechas del pedido, requerida y de envío | `dbo.DimDate` |
+| `DimCustomer` | Clientes | `dbo.DimCustomer` |
+| `DimEmployee` | Empleados | `dbo.DimEmployee` |
+| `DimProduct` | Productos, con su categoría y su proveedor | `dbo.DimProduct` |
+| `DimShipper` | Transportistas | `dbo.DimShipper` |
+
+Los territorios (`DimTerritories` y `DimEmployeeTerritories`) no se incluyeron en el modelo: un empleado cubre varios territorios y esa relación de muchos a muchos repetiría las ventas y inflaría los totales. Es la misma decisión de las partes 2 y 3.
+
+```mermaid
+erDiagram
+    DimDate ||--o{ FactOrders : "fechas"
+    DimCustomer ||--o{ FactOrders : "cliente"
+    DimEmployee ||--o{ FactOrders : "empleado"
+    DimShipper ||--o{ FactOrders : "transportista"
+    DimProduct ||--o{ FactOrders : "producto"
+
+    FactOrders {
+        int OrderID
+        int ProductID
+        int OrderDateKey
+        int RequiredDateKey
+        int ShippedDateKey
+        int CustomerSK
+        int EmployeeSK
+        int ShipperSK
+        int ProductSK
+        smallint Quantity
+        decimal GrossAmount
+        decimal DiscountAmount
+        decimal NetAmount
+    }
+    DimDate {
+        int DateKey
+        date FullDate
+        smallint CalendarYear
+        tinyint CalendarQuarter
+        tinyint MonthNumberOfYear
+        nvarchar MonthName
+    }
+    DimCustomer {
+        int CustomerSK
+        nvarchar CompanyName
+        nvarchar City
+        nvarchar Country
+    }
+    DimEmployee {
+        int EmployeeSK
+        nvarchar LastName
+        nvarchar FirstName
+        nvarchar Title
+    }
+    DimShipper {
+        int ShipperSK
+        nvarchar CompanyName
+    }
+    DimProduct {
+        int ProductSK
+        nvarchar ProductName
+        nvarchar CategoryName
+        nvarchar SupplierName
+    }
+```
+
+Cada dimensión se relaciona con `FactOrders` por su clave sustituta (`CustomerSK`, `EmployeeSK`, `ShipperSK` y `ProductSK`). `DimDate` es una dimensión que cumple tres papeles, porque la tabla de hechos guarda tres fechas por línea (`OrderDateKey`, `RequiredDateKey` y `ShippedDateKey`). El diagrama muestra solo los campos principales.
+
+### Medidas
+
+El modelo define medidas de negocio sobre `FactOrders`, entre ellas:
+
+| Medida | Qué calcula |
+|---|---|
+| `Pedidos a Tiempo` | *(completar)* |
+| `Estado Cumplimiento` | *(completar)* |
+| `Crecimiento YoY %` | *(completar)* |
+
+Las ventas se calculan a partir de `NetAmount` (ventas netas), `GrossAmount` (ventas brutas) y `DiscountAmount` (descuentos), que el ETL deja ya calculados en la tabla de hechos.
+
+### Fuente de datos
+
+El modelo se conecta a la base `NorthWindDW` del servidor local (`localhost`) e importa las tablas en memoria. Para que se pueda procesar, el almacén debe estar publicado y cargado con los paquetes ETL de la parte 3.
+
+### Informe de Power BI
+
+Con el modelo desplegado se construyó un informe gerencial de seis hojas: carátula, resumen ejecutivo, clientes y geografía, productos y categorías, equipo comercial y logística, y tendencia y crecimiento. Tiene filtros por año, categoría y país que se aplican a todo el informe. Los archivos están en la carpeta `Reportes`.
+
+### Cómo abrir y procesar el modelo
+
+1. Publicar `NorthWindDW` y ejecutar los paquetes ETL (parte 3) para que el almacén tenga datos.
+2. Abrir `NorthWindBI/NorthWindBI.slnx` en Visual Studio (con la extensión *Analysis Services Projects*).
+3. En el proyecto `NorthWindOLAP`, procesar el modelo: **Modelo > Procesar > Procesar todo**.
+4. Para consultarlo desde Excel o Power BI, implementarlo en una instancia de Analysis Services en modo tabular.
+
+### Trabajo en equipo
+
+Se mantuvo el flujo de las partes anteriores: una rama por integrante, Pull Request hacia `main` y revisión cruzada antes de unir (nadie une su propio Pull Request).
 
 
 ## Integrantes
