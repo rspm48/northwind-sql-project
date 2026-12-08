@@ -1,0 +1,12 @@
+﻿<?xml version="1.0"?>
+<DTS:ConnectionManager xmlns:DTS="www.microsoft.com/SqlServer/Dts"
+  DTS:ObjectName="Conexión de datos"
+  DTS:DTSID="{D052EAE2-C3AD-435D-B5E0-94773A1BA865}"
+  DTS:CreationName="OLEDB">
+  <DTS:ObjectData>
+    <DTS:ConnectionManager
+      DTS:ConnectRetryCount="1"
+      DTS:ConnectRetryInterval="5"
+      DTS:ConnectionString="Provider=SSISOLEDB.3;" />
+  </DTS:ObjectData>
+</DTS:ConnectionManager>
