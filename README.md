@@ -594,9 +594,9 @@ El modelo define medidas de negocio sobre `FactOrders`, entre ellas:
 
 | Medida | Qué calcula |
 |---|---|
-| `Pedidos a Tiempo` | *(completar)* |
-| `Estado Cumplimiento` | *(completar)* |
-| `Crecimiento YoY %` | *(completar)* |
+| `Pedidos a Tiempo` | *(Cuenta los pedidos que se enviaron en la fecha requerida o antes (`ShippedDateKey <= RequiredDateKey`).)* |
+| `Estado Cumplimiento` | *( Semáforo a partir del `% Cumplimiento Entregas`: 1 (verde) si es 95% o más, 0 (amarillo) si es 85% o más, y -1 (rojo) si es menor.)* |
+| `Crecimiento YoY %` | *(Crecimiento de las ventas netas contra el año anterior: `(Ventas Año Actual - Ventas Año Anterior) / Ventas Año Anterior`.)* |
 
 Las ventas se calculan a partir de `NetAmount` (ventas netas), `GrossAmount` (ventas brutas) y `DiscountAmount` (descuentos), que el ETL deja ya calculados en la tabla de hechos.
 
